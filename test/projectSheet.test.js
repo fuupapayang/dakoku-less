@@ -70,7 +70,7 @@ console.log('✓ projectSheet tests passed');
     ['T840', '', '', '', '', ''],
     ['T841', '', '', '', '既存', '']
   ]);
-  const fuk = mkSheet([['', ''], ['', ''], ['', '案件名', '制作内容', 'Dev', '代理店', '営業担当'], ['F1074', '', '', '', '', '']]);
+  const fuk = mkSheet([['', ''], ['', ''], ['', '案件名', '制作内容', 'Dev', '代理店', '営業担当', 'デザイン', 'コーディング', '最終更新日'], ['F1074', '', '', '', '', '', '', '', '']]);
   const ctx = {
     SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => ({ '東京': tokyo, '福岡・大阪': fuk })[n] || null }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -85,6 +85,7 @@ console.log('✓ projectSheet tests passed');
   let r = get({ action: 'add', code: 'T840', name: '新案件', client: '三井', sales: '福永' });
   assert.ok(r.ok && r.row === 6, JSON.stringify(r));
   assert.deepStrictEqual(tokyo.rows[5].slice(0, 5), ['T840', '新案件', '三井', '', '福永']);
+  assert.ok(Object.prototype.toString.call(tokyo.rows[5][8]) === '[object Date]', 'I列に日時');
   // 同じ内容で再実行 → already
   assert.ok(get({ action: 'add', code: 'T840', name: '新案件' }).already);
   // 別の名前が入っている番号 → エラー(上書きしない)
@@ -96,13 +97,13 @@ console.log('✓ projectSheet tests passed');
   assert.ok(!r.ok && r.dupName);
   // force あり、入力済みの営業担当は上書きしない
   r = get({ action: 'add', code: 'T841', name: 'GM松濤 映像2', sales: '山岡', force: '1' });
-  assert.ok(r.ok); assert.strictEqual(tokyo.rows[6][4], '既存'); assert.deepStrictEqual(r.wrote, ['案件名']);
+  assert.ok(r.ok); assert.strictEqual(tokyo.rows[6][4], '既存'); assert.deepStrictEqual(r.wrote, ['案件名', '最終更新日']);
   // 行が無い番号 → エラー(行を追加しない)
   r = get({ action: 'add', code: 'T999', name: 'x' });
   assert.ok(!r.ok && r.noRow); assert.strictEqual(tokyo.rows.length, 7);
   // 福岡・大阪は見出しの列位置が違う(Dev=D, 営業担当=F)
   r = get({ action: 'add', code: 'F1074', name: '福岡案件', client: 'C社', sales: '松尾' });
-  assert.ok(r.ok); assert.deepStrictEqual(fuk.rows[3], ['F1074', '福岡案件', '', 'C社', '', '松尾']);
+  assert.ok(r.ok); assert.deepStrictEqual(fuk.rows[3].slice(0, 6), ['F1074', '福岡案件', '', 'C社', '', '松尾']); assert.ok(Object.prototype.toString.call(fuk.rows[3][8]) === '[object Date]');
   // T/F以外は対象外
   assert.ok(!get({ action: 'add', code: 'X1', name: 'x' }).ok);
 }

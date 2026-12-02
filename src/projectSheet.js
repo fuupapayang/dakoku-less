@@ -19,7 +19,7 @@ const TABS = [
 function gasScript(token) {
   return `// 全自動勤怠管理くん: 案件番号の参照と、案件登録時の書き込み
 //  - 参照: A列(案件番号)・B列(案件名)を返すだけ
-//  - 書き込み: 番号だけ振ってある行(案件名が空)に、案件名・Dev(顧客)・営業担当を入れる。
+//  - 書き込み: 番号だけ振ってある行(案件名が空)に、案件名・Dev(顧客)・営業担当と、I列(最終更新日)に日時を入れる。
 //    入っているセルは上書きしない。行の追加・削除はしない。
 const TOKEN = ${JSON.stringify(token || '')}; // 合言葉。アプリの「スプレッドシート連携」の合言葉と同じ文字列
 const TABS = ${JSON.stringify(TABS.map(t => ({ tab: t.tab, prefix: t.prefix })))};
@@ -96,6 +96,9 @@ function addProject(p) {
     sh.getRange(r, cName + 1).setValue(name);
     if (cDev >= 0 && p.client && !String(vals[row][cDev] || '').trim()) { sh.getRange(r, cDev + 1).setValue(String(p.client)); wrote.push('Dev'); }
     if (cSales >= 0 && p.sales && !String(vals[row][cSales] || '').trim()) { sh.getRange(r, cSales + 1).setValue(String(p.sales)); wrote.push('営業担当'); }
+    // 最終更新日(I列)。手で編集したときの onEdit(タイムスタンプ)と同じく日時を入れる(スクリプトからの書き込みでは onEdit が動かないため)
+    const cStamp = col('最終更新日') >= 0 ? col('最終更新日') : 8;
+    sh.getRange(r, cStamp + 1).setValue(new Date()); wrote.push('最終更新日');
     return { ok:true, v:V, tab:t.tab, row:r, wrote:wrote };
   } finally {
     lock.releaseLock();
