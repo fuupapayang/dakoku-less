@@ -2308,6 +2308,21 @@ function policyCardHTML() {
   if (e.target.closest && e.target.closest('#tab-admin') && /^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName)) renderAdmin.dirty = true;
 }, true));
 
+/** 管理者ビュー: 工数調整済み(全員分)のCSVダウンロード */
+function adjustedCsvCardHTML() {
+  const cfg = state.sheetsConfig || {};
+  const p = new Date(); p.setDate(1); p.setMonth(p.getMonth() - 1);
+  const ym = adjustedCsvCardHTML.month || `${p.getFullYear()}-${String(p.getMonth() + 1).padStart(2, '0')}`;
+  return `<div class="card">
+    <div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="grow">工数調整済みCSV(全員分)</h2>
+      <input type="month" id="adj-month" value="${ym}" style="width:170px;margin:0">
+      <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="adj-refresh" checked>最新データで作り直す</label>
+      <button class="btn primary" data-act="adj-csv" ${cfg.url ? '' : 'disabled'}>CSVをダウンロード</button></div>
+    <p class="muted mt8">スプレッドシートの「工数調整_${esc(ym)}」(年月日・ユーザ・案件コード・案件名・楽楽販売の案件ID・合計(h))をCSVで保存します。
+    「最新データで作り直す」がオンなら、全員分を書き出し → 工数調整を実行 → ダウンロード の順に行います(1〜2分かかることがあります)。${cfg.url ? '' : '<br>※ スプレッドシート連携(書き出し先)が未設定です。'}</p>
+  </div>`;
+}
+
 function renderAdmin() {
   renderAdmin.dirty = false;
   if (!state.adminUnlocked) { $('#tab-admin').innerHTML = adminLockHTML(); return; }
@@ -2357,6 +2372,7 @@ function renderAdmin() {
       <div class="kpi"><div class="num" style="color:${alerts.length ? 'var(--red)' : 'inherit'}">${alerts.length}</div><div class="lbl">乖離アラート(30分超)</div></div>
     </div>
     ${memberVersionsHTML()}
+    ${adjustedCsvCardHTML()}
     ${teamOvertimeHTML([{ name: state.settings.userName + '(あなた)', days: state.days }, ...roster])}
     ${memberDetailHTML([{ id: 'self', name: state.settings.userName + '(あなた)', days: state.days }, ...roster.map(r => ({ ...r, workRules: ((state.remoteTeam && state.remoteTeam.members) || []).find(x => x.id === r.id)?.workRules || [] }))])}
     <div class="card">
@@ -3121,6 +3137,18 @@ document.addEventListener('click', async (e) => {
     toast('書き出しています…');
     const r = await window.api.exportSheets(ym);
     toast(r.ok ? `${ym} を書き出しました(履歴${r.historyRows}行・工数${r.reportRows}行)${r.warning ? ' ※' + r.warning : ''}` : `エラー: ${r.error}`);
+  }
+  if (act === 'adj-csv') {
+    const ym = $('#adj-month').value, refresh = $('#adj-refresh').checked;
+    if (!ym) { toast('月を選んでください'); return; }
+    adjustedCsvCardHTML.month = ym;
+    btn.disabled = true;
+    toast(refresh ? `${ym} の全員分を書き出して工数調整しています…(1〜2分かかることがあります)` : `${ym} の工数調整済みデータを読み出しています…`);
+    const r = await window.api.adjustedCsv(ym, refresh);
+    btn.disabled = false;
+    if (r.canceled) { toast('保存を中止しました'); return; }
+    toast(r.ok ? `工数調整済みCSV(${r.rows}行)を保存しました: ${r.path}` : `エラー: ${r.error}`);
+    return;
   }
   if (act === 'team-join') openTeamJoinModal();
   if (act === 'team-new') openTeamNewModal();

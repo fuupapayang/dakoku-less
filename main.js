@@ -1810,6 +1810,36 @@ async function exportTeamSheets(ym) {
   return r;
 }
 
+/**
+ * 総管理者: 工数調整済み(工数調整_YYYY-MM)の全員分をCSVで保存。
+ * refresh なら 全員分を書き出し → スプレッドシートの工数調整で作り直し → 読み出し の順に行う
+ */
+async function downloadAdjustedCsv(ym, refresh) {
+  if (!adminUnlocked()) return { ok: false, error: '総管理者モードでのみ実行できます' };
+  if (!/^\d{4}-\d{2}$/.test(String(ym || ''))) return { ok: false, error: '月を選んでください' };
+  const cfg = sheetsConfig();
+  if (!cfg.url) return { ok: false, error: 'スプレッドシート連携URLが未設定です' };
+  let exported = null;
+  if (refresh) {
+    exported = await exportTeamSheets(ym);
+    if (!exported.ok) return { ok: false, error: `全員分の書き出しでエラー: ${exported.error}` };
+  }
+  const resp = await sheetsLib.postAction(cfg.url, cfg.token, { action: 'adjusted', month: ym, recalc: !!refresh });
+  if (!resp || !(resp.v >= 5)) return { ok: false, error: 'スプレッドシート側の書き出し用スクリプトが古いため読み出せません。設定画面の最新のGASスクリプトに貼り替え、「新バージョン」でデプロイし直してください' };
+  if (!resp.ok) {
+    const hint = resp.notFound && !resp.hasAdjust ? '(工数調整スクリプトが同じApps Scriptプロジェクトにありません)' : '';
+    return { ok: false, error: `${resp.error || '読み出せませんでした'}${hint}` };
+  }
+  const values = resp.values || [];
+  const def = path.join(app.getPath('downloads'), `工数調整_${ym}.csv`);
+  const opts = { title: '工数調整済みCSVを保存', defaultPath: def, filters: [{ name: 'CSV', extensions: ['csv'] }] };
+  const { canceled, filePath } = win && !win.isDestroyed() ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+  if (canceled || !filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(filePath, sheetsLib.toCsv(values), 'utf8');
+  shell.showItemInFolder(filePath);
+  return { ok: true, path: filePath, rows: Math.max(0, values.length - 1), message: resp.message || '', people: exported ? exported.people : null };
+}
+
 function prevMonthKey(d = new Date()) {
   const m = new Date(d.getFullYear(), d.getMonth() - 1, 1);
   return `${m.getFullYear()}-${String(m.getMonth() + 1).padStart(2, '0')}`;
@@ -2678,6 +2708,10 @@ function registerIpc() {
   });
   ipcMain.handle('sheets:export-team', async (e, ym) => {
     try { return await exportTeamSheets(ym || prevMonthKey()); }
+    catch (err) { return { ok: false, error: String(err.message || err).slice(0, 200) }; }
+  });
+  ipcMain.handle('sheets:adjusted-csv', async (e, { ym, refresh }) => {
+    try { return await downloadAdjustedCsv(ym, !!refresh); }
     catch (err) { return { ok: false, error: String(err.message || err).slice(0, 200) }; }
   });
   ipcMain.handle('sheets:export', async (e, ym) => {

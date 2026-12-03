@@ -109,3 +109,35 @@ send({ token: 'abc', sheets: [{ tab: '履歴_2026-09_旧版さん', headers: ['�
 assert.ok(ss.getSheetByName('履歴_2026-09').getDataRange().getDisplayValues().some(r => r[0] === '旧版さん'));
 
 console.log('✓ v0.12 team sheets tests passed');
+
+// --- v5: 工数調整タブの読み出し(action=adjusted) ---
+{
+  const vm = require('vm');
+  const S = require('../src/sheets');
+  const tabs = { '工数調整_2026-11': [['年月日', 'ユーザ', '案件コード', '案件名', '楽楽販売の案件ID', '合計(h)'], ['2026-11-04', '福永', 'T838', 'A, B', '', '1.5']] };
+  let adjusted = [];
+  const ctx = {
+    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: (n) => tabs[n] ? { getName: () => n, getDataRange: () => ({ getDisplayValues: () => tabs[n] }) } : null, getSheets: () => [] }) },
+    ContentService: { MimeType: { JSON: 'json' }, createTextOutput: (t) => ({ setMimeType() { return JSON.parse(t); } }) }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(S.gasScript('tk'), ctx);
+  const call = (b) => ctx.doPost({ postData: { contents: JSON.stringify({ token: 'tk', ...b }) } });
+  assert.strictEqual(call({ token: 'x', action: 'adjusted', month: '2026-11' }).ok, false);
+  let r = call({ action: 'adjusted', month: '2026-11' });
+  assert.ok(r.ok && r.v === 5 && r.values.length === 2 && r.hasAdjust === false);
+  r = call({ action: 'adjusted', month: '2026-10' });
+  assert.ok(!r.ok && r.notFound);
+  assert.ok(!call({ action: 'adjusted', month: 'x' }).ok);
+  // 工数調整スクリプト(adjustMonth)が同じプロジェクトにあれば、recalc で作り直してから返す
+  vm.runInContext("function adjustMonth(ym){ adjustedCalls.push(ym); return '[v] ok'; }", Object.assign(ctx, { adjustedCalls: adjusted }));
+  r = call({ action: 'adjusted', month: '2026-11', recalc: true });
+  assert.ok(r.ok && r.message === '[v] ok'); assert.deepStrictEqual(adjusted, ['2026-11']);
+  call({ action: 'adjusted', month: '2026-11' }); assert.strictEqual(adjusted.length, 1);
+  // 通常の書き出しも v5
+  assert.strictEqual(call({ sheets: [], summaries: [] }).v, 5);
+  // CSV: BOM・CRLF・カンマ/引用符/改行のエスケープ
+  assert.strictEqual(S.toCsv([['a', 'b,c'], ['"q"', 'x\ny']]), '﻿a,"b,c"\r\n"""q""","x\ny"\r\n');
+  console.log('sheets v5 adjusted ok');
+}

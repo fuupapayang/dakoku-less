@@ -10,7 +10,7 @@
  * チーム全員分のタブ(履歴_2026-09)はGAS側が個人タブを連結して作り直す(summaries)。
  * これにより、複数人が同じスプレッドシートへ書き込んでも互いに上書きし合わない。
  */
-const GAS_VERSION = 4; // 3: 列数の違う個人タブ(旧版の書き出し)も揃えて連結 / 4: 見出しの違う個人タブ(旧形式の工数)は連結しない
+const GAS_VERSION = 5; // 3: 列数の違う個人タブ(旧版の書き出し)も揃えて連結 / 4: 見出しの違う個人タブ(旧形式の工数)は連結しない / 5: 工数調整タブの読み出し(action=adjusted)
 const GAS_MIN_VERSION = 4; // 下記 GAS_SCRIPT が返す v。古いスクリプトの検出に使う(v2 以前は列数の違う個人タブの連結で失敗する)
 const recoru = require('./recoru');
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -124,6 +124,16 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     if (TOKEN && body.token !== TOKEN) return out({ ok:false, error:'合言葉が一致しません' });
     const ss = SpreadsheetApp.getActiveSpreadsheet();
+    // 工数調整済み(工数調整_YYYY-MM)の読み出し。recalc なら同じプロジェクトの工数調整スクリプト(adjustMonth)で作り直してから返す
+    if (body.action === 'adjusted') {
+      const ym = String(body.month || '');
+      if (!/^\\d{4}-\\d{2}$/.test(ym)) return out({ ok:false, v:${GAS_VERSION}, error:'月の指定が正しくありません' });
+      const hasAdjust = typeof adjustMonth === 'function';
+      const msg = body.recalc && hasAdjust ? String(adjustMonth(ym)) : '';
+      const sh = ss.getSheetByName('工数調整_' + ym);
+      if (!sh) return out({ ok:false, v:${GAS_VERSION}, notFound:true, hasAdjust:hasAdjust, error: msg || ('「工数調整_' + ym + '」タブがありません') });
+      return out({ ok:true, v:${GAS_VERSION}, tab:sh.getName(), values:sh.getDataRange().getDisplayValues(), message:msg, hasAdjust:hasAdjust });
+    }
     (body.sheets || []).forEach(function(s) { writeTab(ss, s.tab, s.headers, s.rows || []); });
     // チーム全員分: 「履歴_2026-09_〇〇」などの個人タブを連結して作り直す
     (body.summaries || []).forEach(function(sum) {
@@ -170,6 +180,25 @@ function projectListSheet(projects) {
 }
 
 /** GASウェブアプリへPOST */
+/** GASに任意の操作を送る(工数調整タブの読み出しなど)。応答のJSONをそのまま返す */
+async function postAction(url, token, body) {
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...body, token: token || '' }),
+    redirect: 'follow'
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`スプレッドシートの読み出し失敗: HTTP ${res.status} ${text.slice(0, 150)}`);
+  try { return JSON.parse(text); } catch (e) { throw new Error('スプレッドシートの応答を読めませんでした(書き出し用URL・スクリプトのデプロイを確認してください)'); }
+}
+
+/** 2次元配列 → CSV(Excelで文字化けしないようBOM付き・CRLF) */
+function toCsv(values) {
+  const cell = (v) => { const t = String(v == null ? '' : v); return /[",\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
+  return '\ufeff' + (values || []).map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
+}
+
 async function post(url, token, sheets, summaries) {
   const res = await fetch(url, {
     method: 'POST',
@@ -189,4 +218,4 @@ async function post(url, token, sheets, summaries) {
   return json || { ok: true };
 }
 
-module.exports = { GAS_MIN_VERSION, historyRows, reportRows, monthKey, contentHash, personalExport, projectListSheet, safeTabName, gasScript, post, hhmm, fmtTime, GAS_VERSION };
+module.exports = { postAction, toCsv, GAS_MIN_VERSION, historyRows, reportRows, monthKey, contentHash, personalExport, projectListSheet, safeTabName, gasScript, post, hhmm, fmtTime, GAS_VERSION };
