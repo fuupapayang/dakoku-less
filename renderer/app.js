@@ -2316,9 +2316,14 @@ function adjustedCsvCardHTML() {
   return `<div class="card">
     <div class="row" style="flex-wrap:wrap;gap:8px"><h2 class="grow">工数調整済みCSV(全員分)</h2>
       <input type="month" id="adj-month" value="${ym}" style="width:170px;margin:0">
+      <select id="adj-kind" style="width:auto;margin:0">
+        <option value="detail" ${adjustedCsvCardHTML.kind === 'daily' ? '' : 'selected'}>内訳(ユーザ×案件の月合計)</option>
+        <option value="daily" ${adjustedCsvCardHTML.kind === 'daily' ? 'selected' : ''}>日別(1日×1人×1案件)</option>
+      </select>
       <label style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="adj-refresh" checked>最新データで作り直す</label>
       <button class="btn primary" data-act="adj-csv" ${cfg.url ? '' : 'disabled'}>CSVをダウンロード</button></div>
-    <p class="muted mt8">スプレッドシートの「工数調整_${esc(ym)}」(年月日・ユーザ・案件コード・案件名・楽楽販売の案件ID・合計(h))をCSVで保存します。
+    <p class="muted mt8">内訳: スプレッドシートの「工数調整内訳_${esc(ym)}」(ユーザ・案件コード・案件名・実測(分)・按分(分)・合計(分)・合計(h)・按分の根拠)<br>
+    日別: 「工数調整_${esc(ym)}」(年月日・ユーザ・案件コード・案件名・楽楽販売の案件ID・合計(h))<br>をCSVで保存します。
     「最新データで作り直す」がオンなら、全員分を書き出し → 工数調整を実行 → ダウンロード の順に行います(1〜2分かかることがあります)。${cfg.url ? '' : '<br>※ スプレッドシート連携(書き出し先)が未設定です。'}</p>
   </div>`;
 }
@@ -3139,12 +3144,12 @@ document.addEventListener('click', async (e) => {
     toast(r.ok ? `${ym} を書き出しました(履歴${r.historyRows}行・工数${r.reportRows}行)${r.warning ? ' ※' + r.warning : ''}` : `エラー: ${r.error}`);
   }
   if (act === 'adj-csv') {
-    const ym = $('#adj-month').value, refresh = $('#adj-refresh').checked;
+    const ym = $('#adj-month').value, refresh = $('#adj-refresh').checked, kind = $('#adj-kind').value;
     if (!ym) { toast('月を選んでください'); return; }
-    adjustedCsvCardHTML.month = ym;
+    adjustedCsvCardHTML.month = ym; adjustedCsvCardHTML.kind = kind;
     btn.disabled = true;
     toast(refresh ? `${ym} の全員分を書き出して工数調整しています…(1〜2分かかることがあります)` : `${ym} の工数調整済みデータを読み出しています…`);
-    const r = await window.api.adjustedCsv(ym, refresh);
+    const r = await window.api.adjustedCsv(ym, refresh, kind);
     btn.disabled = false;
     if (r.canceled) { toast('保存を中止しました'); return; }
     toast(r.ok ? `工数調整済みCSV(${r.rows}行)を保存しました: ${r.path}` : `エラー: ${r.error}`);

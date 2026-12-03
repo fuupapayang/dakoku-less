@@ -114,7 +114,7 @@ console.log('✓ v0.12 team sheets tests passed');
 {
   const vm = require('vm');
   const S = require('../src/sheets');
-  const tabs = { '工数調整_2026-11': [['年月日', 'ユーザ', '案件コード', '案件名', '楽楽販売の案件ID', '合計(h)'], ['2026-11-04', '福永', 'T838', 'A, B', '', '1.5']] };
+  const tabs = { '工数調整内訳_2026-11': [['ユーザ', '案件コード', '案件名', '実測(分)', '按分(分)', '合計(分)', '合計(h)', '按分の根拠'], ['中村', 'F001', 'labo', '97', '120', '217', '3.62', '制作担当']], '工数調整_2026-11': [['年月日', 'ユーザ', '案件コード', '案件名', '楽楽販売の案件ID', '合計(h)'], ['2026-11-04', '福永', 'T838', 'A, B', '', '1.5']] };
   let adjusted = [];
   const ctx = {
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
@@ -126,7 +126,9 @@ console.log('✓ v0.12 team sheets tests passed');
   const call = (b) => ctx.doPost({ postData: { contents: JSON.stringify({ token: 'tk', ...b }) } });
   assert.strictEqual(call({ token: 'x', action: 'adjusted', month: '2026-11' }).ok, false);
   let r = call({ action: 'adjusted', month: '2026-11' });
-  assert.ok(r.ok && r.v === 5 && r.values.length === 2 && r.hasAdjust === false);
+  assert.ok(r.ok && r.v === 6 && r.values.length === 2 && r.values[0][0] === '年月日' && r.hasAdjust === false);
+  r = call({ action: 'adjusted', month: '2026-11', kind: 'detail' });
+  assert.ok(r.ok && r.tab === '工数調整内訳_2026-11' && r.values[1][7] === '制作担当');
   r = call({ action: 'adjusted', month: '2026-10' });
   assert.ok(!r.ok && r.notFound);
   assert.ok(!call({ action: 'adjusted', month: 'x' }).ok);
@@ -136,7 +138,7 @@ console.log('✓ v0.12 team sheets tests passed');
   assert.ok(r.ok && r.message === '[v] ok'); assert.deepStrictEqual(adjusted, ['2026-11']);
   call({ action: 'adjusted', month: '2026-11' }); assert.strictEqual(adjusted.length, 1);
   // 通常の書き出しも v5
-  assert.strictEqual(call({ sheets: [], summaries: [] }).v, 5);
+  assert.strictEqual(call({ sheets: [], summaries: [] }).v, 6);
   // CSV: BOM・CRLF・カンマ/引用符/改行のエスケープ
   assert.strictEqual(S.toCsv([['a', 'b,c'], ['"q"', 'x\ny']]), '﻿a,"b,c"\r\n"""q""","x\ny"\r\n');
   console.log('sheets v5 adjusted ok');

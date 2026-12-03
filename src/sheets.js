@@ -10,7 +10,7 @@
  * チーム全員分のタブ(履歴_2026-09)はGAS側が個人タブを連結して作り直す(summaries)。
  * これにより、複数人が同じスプレッドシートへ書き込んでも互いに上書きし合わない。
  */
-const GAS_VERSION = 5; // 3: 列数の違う個人タブ(旧版の書き出し)も揃えて連結 / 4: 見出しの違う個人タブ(旧形式の工数)は連結しない / 5: 工数調整タブの読み出し(action=adjusted)
+const GAS_VERSION = 6; // 3: 列数の違う個人タブ(旧版の書き出し)も揃えて連結 / 4: 見出しの違う個人タブ(旧形式の工数)は連結しない / 5: 工数調整タブの読み出し(action=adjusted) / 6: 工数調整内訳タブの読み出し(kind=detail)
 const GAS_MIN_VERSION = 4; // 下記 GAS_SCRIPT が返す v。古いスクリプトの検出に使う(v2 以前は列数の違う個人タブの連結で失敗する)
 const recoru = require('./recoru');
 const WD = ['日', '月', '火', '水', '木', '金', '土'];
@@ -130,8 +130,9 @@ function doPost(e) {
       if (!/^\\d{4}-\\d{2}$/.test(ym)) return out({ ok:false, v:${GAS_VERSION}, error:'月の指定が正しくありません' });
       const hasAdjust = typeof adjustMonth === 'function';
       const msg = body.recalc && hasAdjust ? String(adjustMonth(ym)) : '';
-      const sh = ss.getSheetByName('工数調整_' + ym);
-      if (!sh) return out({ ok:false, v:${GAS_VERSION}, notFound:true, hasAdjust:hasAdjust, error: msg || ('「工数調整_' + ym + '」タブがありません') });
+      const tabName = (body.kind === 'detail' ? '工数調整内訳_' : '工数調整_') + ym; // detail: ユーザ×案件の月合計(実測・按分・根拠)
+      const sh = ss.getSheetByName(tabName);
+      if (!sh) return out({ ok:false, v:${GAS_VERSION}, notFound:true, hasAdjust:hasAdjust, error: msg || ('「' + tabName + '」タブがありません') });
       return out({ ok:true, v:${GAS_VERSION}, tab:sh.getName(), values:sh.getDataRange().getDisplayValues(), message:msg, hasAdjust:hasAdjust });
     }
     (body.sheets || []).forEach(function(s) { writeTab(ss, s.tab, s.headers, s.rows || []); });
